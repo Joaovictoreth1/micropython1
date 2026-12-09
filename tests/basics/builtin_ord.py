@@ -25,4 +25,24 @@ except TypeError:
 try:
     ord(1)
 except TypeError:
-    print('TypeError')
+    print("TypeError")
+
+
+# str and bytes subclasses
+class StrSub(str):
+    pass
+
+
+class BytesSub(bytes):
+    pass
+
+
+print(ord(StrSub("s")))
+print(ord(BytesSub(b"a")))
+print(ord(BytesSub(b"\xff")))
+
+for bad in (StrSub(""), StrSub("ab"), BytesSub(b""), BytesSub(b"ab")):
+    try:
+        ord(bad)
+    except TypeError:
+        print("TypeError")
