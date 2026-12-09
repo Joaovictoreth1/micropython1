@@ -475,7 +475,11 @@ static mp_obj_t mp_builtin_round(size_t n_args, const mp_obj_t *args) {
     mp_obj_t o_in = args[0];
     #if MICROPY_PY_BUILTINS_ROUND_INT
     if (mp_obj_is_bool(o_in)) {
-        o_in = MP_OBJ_NEW_SMALL_INT(o_in == mp_const_true);
+        bool val = o_in == mp_const_true;
+        if (n_args > 1 && mp_obj_get_int(args[1]) < 0) {
+            val = false;
+        }
+        return MP_OBJ_NEW_SMALL_INT(val);
     }
     #endif
     if (mp_obj_is_int(o_in)) {

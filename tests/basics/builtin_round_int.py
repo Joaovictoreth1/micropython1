@@ -10,8 +10,10 @@ except NotImplementedError:
 tests = [
     (False, 1),
     (False, -1),
+    (False, -20),
     (True, 1),
     (True, -1),
+    (True, -20),
     (1, False),
     (1, True),
     (124, -1),
