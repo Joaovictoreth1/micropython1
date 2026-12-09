@@ -29,3 +29,10 @@ try:
     print(pow(1, 2, 0))
 except ValueError:
     print("ValueError")
+
+
+class IntSub(int):
+    pass
+
+
+print(hex(pow(IntSub(2), IntSub(200), IntSub(x))))

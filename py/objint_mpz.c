@@ -337,6 +337,17 @@ mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
 }
 
 #if MICROPY_PY_BUILTINS_POW3
+static mp_obj_t mp_obj_int_pow3_arg(mp_obj_t arg) {
+    if (mp_obj_is_bool(arg)) {
+        return MP_OBJ_NEW_SMALL_INT(arg == mp_const_true);
+    }
+    mp_obj_t native = mp_obj_cast_to_native_base(arg, MP_OBJ_FROM_PTR(&mp_type_int));
+    if (native == MP_OBJ_NULL) {
+        mp_raise_TypeError(MP_ERROR_TEXT("pow() with 3 arguments requires integers"));
+    }
+    return native;
+}
+
 static mpz_t *mp_mpz_for_int(mp_obj_t arg, mpz_t *temp) {
     if (mp_obj_is_small_int(arg)) {
         mpz_init_from_int(temp, MP_OBJ_SMALL_INT_VALUE(arg));
@@ -347,23 +358,19 @@ static mpz_t *mp_mpz_for_int(mp_obj_t arg, mpz_t *temp) {
     }
 }
 
-mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent,  mp_obj_t modulus) {
-    if (!mp_obj_is_int(base) || !mp_obj_is_int(exponent) || !mp_obj_is_int(modulus)) {
-        mp_raise_TypeError(MP_ERROR_TEXT("pow() with 3 arguments requires integers"));
-    } else {
-        mp_obj_int_t *res_p = mp_obj_int_new_mpz();
+mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent, mp_obj_t modulus) {
+    base = mp_obj_int_pow3_arg(base);
+    exponent = mp_obj_int_pow3_arg(exponent);
+    modulus = mp_obj_int_pow3_arg(modulus);
 
-        mpz_t l_temp, r_temp, m_temp;
-        mpz_t *lhs = mp_mpz_for_int(base,     &l_temp);
-        mpz_t *rhs = mp_mpz_for_int(exponent, &r_temp);
-        mpz_t *mod = mp_mpz_for_int(modulus,  &m_temp);
+    mp_obj_int_t *res_p = mp_obj_int_new_mpz();
 
-        if (mpz_is_zero(mod)) {
-            mp_raise_ValueError(MP_ERROR_TEXT("divide by zero"));
-        }
+    mpz_t l_temp, r_temp, m_temp;
+    mpz_t *lhs = mp_mpz_for_int(base, &l_temp);
+    mpz_t *rhs = mp_mpz_for_int(exponent, &r_temp);
+    mpz_t *mod = mp_mpz_for_int(modulus, &m_temp);
 
-        mpz_pow3_inpl(&(res_p->mpz), lhs, rhs, mod);
-
+    if (mpz_is_zero(mod)) {
         if (lhs == &l_temp) {
             mpz_deinit(lhs);
         }
@@ -373,8 +380,21 @@ mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent,  mp_obj_t modulus) {
         if (mod == &m_temp) {
             mpz_deinit(mod);
         }
-        return MP_OBJ_FROM_PTR(res_p);
+        mp_raise_ValueError(MP_ERROR_TEXT("divide by zero"));
     }
+
+    mpz_pow3_inpl(&(res_p->mpz), lhs, rhs, mod);
+
+    if (lhs == &l_temp) {
+        mpz_deinit(lhs);
+    }
+    if (rhs == &r_temp) {
+        mpz_deinit(rhs);
+    }
+    if (mod == &m_temp) {
+        mpz_deinit(mod);
+    }
+    return MP_OBJ_FROM_PTR(res_p);
 }
 #endif
 
