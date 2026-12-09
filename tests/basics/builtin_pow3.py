@@ -64,3 +64,22 @@ class IntSub(int):
 
 
 print(pow(IntSub(3), IntSub(4), IntSub(7)))
+
+# negative exponent (modular inverse)
+print(pow(0, -1, 1))
+print(pow(2, -1, 1))
+print(pow(2, -5, -1))
+print(pow(3, -1, 7))
+print(pow(3, -2, 7))
+print(pow(-3, -1, 7))
+print(pow(-3, -2, 7))
+print(pow(3, -1, -7))
+print(pow(3, -2, -7))
+print(pow(-3, -1, -7))
+print(pow(-3, -2, -7))
+
+for args in ((0, -1, 7), (2, -1, 4), (2, -1, -4), (6, -2, 9)):
+    try:
+        pow(*args)
+    except ValueError:
+        print("ValueError")

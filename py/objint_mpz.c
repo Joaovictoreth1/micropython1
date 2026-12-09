@@ -383,7 +383,7 @@ mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent, mp_obj_t modulus) {
         mp_raise_ValueError(MP_ERROR_TEXT("divide by zero"));
     }
 
-    mpz_pow3_inpl(&(res_p->mpz), lhs, rhs, mod);
+    bool ok = mpz_pow3_inpl(&(res_p->mpz), lhs, rhs, mod);
 
     if (lhs == &l_temp) {
         mpz_deinit(lhs);
@@ -393,6 +393,9 @@ mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent, mp_obj_t modulus) {
     }
     if (mod == &m_temp) {
         mpz_deinit(mod);
+    }
+    if (!ok) {
+        mp_raise_ValueError(MP_ERROR_TEXT("base is not invertible for the given modulus"));
     }
     return MP_OBJ_FROM_PTR(res_p);
 }

@@ -36,3 +36,8 @@ class IntSub(int):
 
 
 print(hex(pow(IntSub(2), IntSub(200), IntSub(x))))
+
+# modular inverse with large prime modulus
+inv_y = pow(y, -1, x)
+print((y * inv_y) % x)
+print(pow(y, -3, x) == pow(inv_y, 3, x))
