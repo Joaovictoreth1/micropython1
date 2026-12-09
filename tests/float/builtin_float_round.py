@@ -27,6 +27,10 @@ for i in range(11):
 for i in range(-1, 3):
     print(round(1.47, i))
 
+# test ndigits=None
+print(round(2.675, None))
+print(round(-2.675, None))
+
 # test inf and nan
 for val in (float("inf"), float("nan")):
     try:
