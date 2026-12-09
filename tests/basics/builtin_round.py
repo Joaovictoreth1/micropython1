@@ -6,3 +6,9 @@ tests = [
 ]
 for t in tests:
     print(round(t))
+    print(round(t, None))
+
+try:
+    round(None)
+except TypeError:
+    print("TypeError")
