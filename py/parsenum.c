@@ -303,10 +303,14 @@ static mp_large_float_uint_t accept_digit(mp_large_float_uint_t p_mantissa, unsi
 
 // Helper to parse an unsigned decimal number into a mp_float_t
 const char *mp_parse_float_internal(const char *str, size_t len, mp_float_t *res) {
+    const char *str_start = str;
     const char *top = str + len;
 
     parse_dec_in_t in = PARSE_DEC_IN_INTG;
     bool exp_neg = false;
+    bool has_digit = false;
+    bool prev_is_digit = false;
+    bool prev_is_underscore = false;
     mp_large_float_uint_t mantissa = 0;
     int exp_val = 0;
     int exp_extra = 0;
@@ -314,6 +318,9 @@ const char *mp_parse_float_internal(const char *str, size_t len, mp_float_t *res
     while (str < top) {
         unsigned int dig = *str++;
         if ('0' <= dig && dig <= '9') {
+            has_digit = true;
+            prev_is_digit = true;
+            prev_is_underscore = false;
             dig -= '0';
             if (in == PARSE_DEC_IN_EXP) {
                 // don't overflow exp_val when adding next digit, instead just truncate
@@ -345,9 +352,18 @@ const char *mp_parse_float_internal(const char *str, size_t len, mp_float_t *res
                 }
             }
         } else if (in == PARSE_DEC_IN_INTG && dig == '.') {
+            if (prev_is_underscore) {
+                return NULL;
+            }
             in = PARSE_DEC_IN_FRAC;
+            prev_is_digit = false;
         } else if (in != PARSE_DEC_IN_EXP && ((dig | 0x20) == 'e')) {
+            if (!has_digit || prev_is_underscore) {
+                return NULL;
+            }
             in = PARSE_DEC_IN_EXP;
+            has_digit = false;
+            prev_is_digit = false;
             if (str < top) {
                 if (str[0] == '+') {
                     str++;
@@ -360,12 +376,21 @@ const char *mp_parse_float_internal(const char *str, size_t len, mp_float_t *res
                 return NULL;
             }
         } else if (dig == '_') {
+            if (!prev_is_digit) {
+                return NULL;
+            }
+            prev_is_digit = false;
+            prev_is_underscore = true;
             continue;
         } else {
             // unknown character
             str--;
             break;
         }
+    }
+
+    if (prev_is_underscore || (!has_digit && str != str_start)) {
+        return NULL;
     }
 
     // work out the exponent
