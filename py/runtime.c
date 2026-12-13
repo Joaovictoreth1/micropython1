@@ -1605,12 +1605,14 @@ void mp_import_all(mp_obj_t module) {
     mp_load_method_protected(module, MP_QSTR___all__, dest, false);
     if (dest[0] != MP_OBJ_NULL) {
         // When __all__ is defined, we must explicitly load all specified
-        // symbols, possibly invoking the module __getattr__ function
-        size_t len;
-        mp_obj_t *items;
-        mp_obj_get_array(dest[0], &len, &items);
-        for (size_t i = 0; i < len; i++) {
-            qstr qname = mp_obj_str_get_qstr(items[i]);
+        // symbols, possibly invoking the module __getattr__ function.
+        // Use the iterator protocol so mutations to __all__ during __getattr__
+        // cannot invalidate an internal items pointer.
+        mp_obj_iter_buf_t iter_buf;
+        mp_obj_t iter = mp_getiter(dest[0], &iter_buf);
+        mp_obj_t item;
+        while ((item = mp_iternext(iter)) != MP_OBJ_STOP_ITERATION) {
+            qstr qname = mp_obj_str_get_qstr(item);
             mp_load_method(module, qname, dest);
             mp_store_name(qname, dest[0]);
         }
@@ -1619,9 +1621,12 @@ void mp_import_all(mp_obj_t module) {
     #endif
 
     #if MICROPY_CPYTHON_COMPAT
-    // Load the dict from the module.  In MicroPython, if __dict__ is
-    // available then it always returns a native mp_obj_dict_t instance.
+    // Load the dict from the module and ensure it is actually a dict
+    // (a custom object may expose a non-dict __dict__ attribute).
     mp_load_method(module, MP_QSTR___dict__, dest);
+    if (!mp_obj_is_dict_or_ordereddict(dest[0])) {
+        mp_raise_TypeError(MP_ERROR_TEXT("module __dict__ must be a dict"));
+    }
     #else
     // Without MICROPY_CPYTHON_COMPAT __dict__ is not available, so just
     // assume the given module is actually an mp_obj_module_t instance.

@@ -63,3 +63,37 @@ try:
     # MicroPython raises AttributeError, CPython raises ImportError.
 except (AttributeError, ImportError):
     print("ImportError")
+
+print("== test with non-dict __dict__ ==")
+
+
+class BadDict:
+    pass
+
+
+try:
+    m = BadDict()
+    m.__dict__ = 42
+    sys.modules["mod"] = m
+    from mod import *
+except TypeError:
+    print("TypeError")
+
+print("== test mutating __all__ during __getattr__ ==")
+
+
+class MutAll:
+    def __init__(self):
+        self.__all__ = ["mut_a", "mut_b", "mut_c"]
+
+    def __getattr__(self, name):
+        if name == "mut_a":
+            self.__all__.clear()
+            return 123
+        raise AttributeError(name)
+
+
+sys.modules["mod"] = MutAll()
+from mod import *
+
+print(mut_a)
