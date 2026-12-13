@@ -95,3 +95,51 @@ try:
     my_print(json.loads('[0, {"a":0, '))
 except ValueError:
     print("ValueError")
+
+# malformed syntax rejected by RFC 8259 / CPython
+for bad in (
+    '{"a": }',
+    '{"a"}',
+    '{"a": 1 "b": 2}',
+    '{"a": 1,}',
+    '{"a": 1,,}',
+    '{"a": 1,,"b": 2}',
+    '{"a", 1}',
+    '{"a" "b"}',
+    '{"a"::"b"}',
+    '{:"b"}',
+    "{1: 1}",
+    "{null: 1}",
+    "{]",
+    "[}",
+    "[1 true]",
+    "[1, ]",
+    "[,1]",
+    "[,]",
+    "[1,,2]",
+    "[1:2]",
+    "[3[4]]",
+    "01",
+    "-01",
+    "-",
+    "1.",
+    "-2.",
+    "-.123",
+    "0.e1",
+    "1e",
+    "1e+",
+    '"\\a"',
+    '"\\x00"',
+    '"\\uqqqq"',
+    '"\\u12"',
+    '"new\nline"',
+    '"tab\there"',
+):
+    try:
+        my_print(json.loads(bad))
+    except ValueError:
+        print("ValueError")
+
+# valid edge cases
+my_print(json.loads('{"a": 0, "b": -0, "c": "\\/\\\\\\""}'))
+my_print(json.loads('[0, -0, {}, [], {"k": [1, 2]}]'))
