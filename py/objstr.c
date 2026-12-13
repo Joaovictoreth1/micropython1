@@ -853,8 +853,29 @@ static mp_obj_t str_rsplit(size_t n_args, const mp_obj_t *args) {
     mp_obj_list_t *res = MP_OBJ_TO_PTR(mp_obj_new_list(splits + 1, NULL));
     mp_int_t idx = splits;
 
+    const byte *beg = s;
+    const byte *last = s + len;
     if (sep == mp_const_none) {
-        mp_raise_NotImplementedError(MP_ERROR_TEXT("rsplit(None,n)"));
+        while (last > beg && unichar_isspace(last[-1])) {
+            last--;
+        }
+        while (last > beg) {
+            if (splits == 0) {
+                res->items[idx--] = mp_obj_new_str_of_type(self_type, beg, last - beg);
+                break;
+            }
+            s = last;
+            while (s > beg && !unichar_isspace(s[-1])) {
+                s--;
+            }
+            res->items[idx--] = mp_obj_new_str_of_type(self_type, s, last - s);
+            splits--;
+            last = s;
+            while (last > beg && unichar_isspace(last[-1])) {
+                last--;
+            }
+        }
+        idx++;
     } else {
         size_t sep_len;
         const char *sep_str = mp_obj_str_get_data(sep, &sep_len);
@@ -863,8 +884,6 @@ static mp_obj_t str_rsplit(size_t n_args, const mp_obj_t *args) {
             mp_raise_ValueError(MP_ERROR_TEXT("empty separator"));
         }
 
-        const byte *beg = s;
-        const byte *last = s + len;
         for (;;) {
             s = last - sep_len;
             for (;;) {
@@ -883,13 +902,15 @@ static mp_obj_t str_rsplit(size_t n_args, const mp_obj_t *args) {
             last = s;
             splits--;
         }
-        if (idx != 0) {
-            // We split less parts than split limit, now go cleanup surplus
-            size_t used = org_splits + 1 - idx;
+    }
+    if (idx != 0) {
+        // We split less parts than split limit, now go cleanup surplus
+        size_t used = org_splits + 1 - idx;
+        if (used > 0) {
             memmove(res->items, &res->items[idx], used * sizeof(mp_obj_t));
-            mp_seq_clear(res->items, used, res->alloc, sizeof(*res->items));
-            res->len = used;
         }
+        mp_seq_clear(res->items, used, res->alloc, sizeof(*res->items));
+        res->len = used;
     }
 
     return MP_OBJ_FROM_PTR(res);
