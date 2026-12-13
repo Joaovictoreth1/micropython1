@@ -38,3 +38,32 @@ print(float("10000000000000000000001"))
 # check small decimals are as close to their true value as possible
 for n in range(1, 10):
     print(float("0.%u" % n) == n / 10)
+
+# valid underscores in float strings
+for s in ("1_000", "1_000.5_5", "1_0.e1_0", ".5_5", "1_0e+1_0"):
+    print(float(s))
+
+# invalid underscores and missing digits must raise ValueError
+for bad in (
+    "_",
+    "__",
+    ".",
+    "._",
+    ".e5",
+    "e5",
+    "_1",
+    "1_",
+    "1__2",
+    "1_.2",
+    "1._2",
+    "1_e2",
+    "1e_2",
+    "1e+_2",
+    "1e2_",
+    "1e_",
+):
+    try:
+        float(bad)
+        print("FAIL", bad)
+    except ValueError:
+        print("ValueError")

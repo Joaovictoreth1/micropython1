@@ -111,12 +111,9 @@ static MP_DEFINE_CONST_FUN_OBJ_1(mod_json_dumps_obj, mod_json_dumps);
 
 // The function below implements a simple non-recursive JSON parser.
 //
-// The JSON specification is at http://www.ietf.org/rfc/rfc4627.txt
+// The JSON specification is at http://www.ietf.org/rfc/rfc8259.txt
 // The parser here will parse any valid JSON and return the correct
-// corresponding Python object.  It allows through a superset of JSON, since
-// it treats commas and colons as "whitespace", and doesn't care if
-// brackets/braces are correctly paired.  It will raise a ValueError if the
-// input is outside it's specs.
+// corresponding Python object, raising ValueError on malformed syntax.
 //
 // Most of the work is parsing the primitives (null, false, true, numbers,
 // strings).  It does 1 pass over the input stream.  It tries to be fast and
@@ -145,6 +142,15 @@ static byte json_stream_next(json_stream_t *s) {
     return s->cur;
 }
 
+enum {
+    JSON_STATE_VALUE,
+    JSON_STATE_ARRAY_START,
+    JSON_STATE_OBJECT_START,
+    JSON_STATE_OBJECT_KEY,
+    JSON_STATE_OBJECT_COLON,
+    JSON_STATE_AFTER_VALUE,
+};
+
 static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
     const mp_stream_p_t *stream_p = mp_get_stream_raise(stream_obj, MP_STREAM_OP_READ);
     json_stream_t s = {stream_obj, stream_p->read, 0, 0};
@@ -156,6 +162,7 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
     mp_obj_t stack_top = MP_OBJ_NULL;
     const mp_obj_type_t *stack_top_type = NULL;
     mp_obj_t stack_key = MP_OBJ_NULL;
+    uint8_t state = JSON_STATE_VALUE;
     S_NEXT(s);
     for (;;) {
     cont:
@@ -169,7 +176,17 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
         S_NEXT(s);
         switch (cur) {
             case ',':
+                if (state != JSON_STATE_AFTER_VALUE) {
+                    goto fail;
+                }
+                state = (stack_top_type == &mp_type_list) ? JSON_STATE_VALUE : JSON_STATE_OBJECT_KEY;
+                goto cont;
             case ':':
+                if (state != JSON_STATE_OBJECT_COLON) {
+                    goto fail;
+                }
+                state = JSON_STATE_VALUE;
+                goto cont;
             case ' ':
             case '\t':
             case '\n':
@@ -203,9 +220,16 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                 vstr_reset(&vstr);
                 for (; !S_END(s) && S_CUR(s) != '"';) {
                     byte c = S_CUR(s);
+                    if (c < 0x20) {
+                        goto fail;
+                    }
                     if (c == '\\') {
                         c = S_NEXT(s);
                         switch (c) {
+                            case '"':
+                            case '\\':
+                            case '/':
+                                break;
                             case 'b':
                                 c = 0x08;
                                 break;
@@ -224,15 +248,21 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                             case 'u': {
                                 mp_uint_t num = 0;
                                 for (int i = 0; i < 4; i++) {
-                                    c = (S_NEXT(s) | 0x20) - '0';
-                                    if (c > 9) {
-                                        c -= ('a' - ('9' + 1));
+                                    byte h = S_NEXT(s);
+                                    if (!unichar_isxdigit(h)) {
+                                        goto fail;
                                     }
-                                    num = (num << 4) | c;
+                                    h = (h | 0x20) - '0';
+                                    if (h > 9) {
+                                        h -= ('a' - ('9' + 1));
+                                    }
+                                    num = (num << 4) | h;
                                 }
                                 vstr_add_char(&vstr, num);
                                 goto str_cont;
                             }
+                            default:
+                                goto fail;
                         }
                     }
                     vstr_add_byte(&vstr, c);
@@ -258,17 +288,52 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
             case '9': {
                 bool flt = false;
                 vstr_reset(&vstr);
-                for (;;) {
+                if (cur == '-') {
                     vstr_add_byte(&vstr, cur);
                     cur = S_CUR(s);
-                    if (cur == '.' || cur == 'E' || cur == 'e') {
-                        flt = true;
-                    } else if (cur == '+' || cur == '-' || unichar_isdigit(cur)) {
-                        // pass
-                    } else {
-                        break;
+                    if (!unichar_isdigit(cur)) {
+                        goto fail;
                     }
                     S_NEXT(s);
+                }
+                vstr_add_byte(&vstr, cur);
+                if (cur == '0') {
+                    if (unichar_isdigit(S_CUR(s))) {
+                        goto fail;
+                    }
+                } else {
+                    while (unichar_isdigit(S_CUR(s))) {
+                        vstr_add_byte(&vstr, S_CUR(s));
+                        S_NEXT(s);
+                    }
+                }
+                if (S_CUR(s) == '.') {
+                    flt = true;
+                    vstr_add_byte(&vstr, '.');
+                    S_NEXT(s);
+                    if (!unichar_isdigit(S_CUR(s))) {
+                        goto fail;
+                    }
+                    while (unichar_isdigit(S_CUR(s))) {
+                        vstr_add_byte(&vstr, S_CUR(s));
+                        S_NEXT(s);
+                    }
+                }
+                if ((S_CUR(s) | 0x20) == 'e') {
+                    flt = true;
+                    vstr_add_byte(&vstr, S_CUR(s));
+                    S_NEXT(s);
+                    if (S_CUR(s) == '+' || S_CUR(s) == '-') {
+                        vstr_add_byte(&vstr, S_CUR(s));
+                        S_NEXT(s);
+                    }
+                    if (!unichar_isdigit(S_CUR(s))) {
+                        goto fail;
+                    }
+                    while (unichar_isdigit(S_CUR(s))) {
+                        vstr_add_byte(&vstr, S_CUR(s));
+                        S_NEXT(s);
+                    }
                 }
                 if (flt) {
                     next = mp_parse_num_float(vstr.buf, vstr.len, false, NULL);
@@ -287,9 +352,14 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                 break;
             case '}':
             case ']': {
-                if (stack_top == MP_OBJ_NULL) {
-                    // no object at all
-                    goto fail;
+                if (cur == ']') {
+                    if (stack_top_type != &mp_type_list || (state != JSON_STATE_ARRAY_START && state != JSON_STATE_AFTER_VALUE)) {
+                        goto fail;
+                    }
+                } else {
+                    if (stack_top_type != &mp_type_dict || (state != JSON_STATE_OBJECT_START && state != JSON_STATE_AFTER_VALUE)) {
+                        goto fail;
+                    }
                 }
                 if (stack.len == 0) {
                     // finished; compound object
@@ -298,10 +368,14 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                 stack.len -= 1;
                 stack_top = stack.items[stack.len];
                 stack_top_type = mp_obj_get_type(stack_top);
+                state = JSON_STATE_AFTER_VALUE;
                 goto cont;
             }
             default:
                 goto fail;
+        }
+        if (state == JSON_STATE_AFTER_VALUE || state == JSON_STATE_OBJECT_COLON) {
+            goto fail;
         }
         if (stack_top == MP_OBJ_NULL) {
             stack_top = next;
@@ -310,19 +384,23 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                 // finished; single primitive only
                 goto success;
             }
+            state = (stack_top_type == &mp_type_list) ? JSON_STATE_ARRAY_START : JSON_STATE_OBJECT_START;
         } else {
             // append to list or dict
             if (stack_top_type == &mp_type_list) {
                 mp_obj_list_append(stack_top, next);
+                state = JSON_STATE_AFTER_VALUE;
             } else {
                 if (stack_key == MP_OBJ_NULL) {
-                    stack_key = next;
-                    if (enter) {
+                    if (!mp_obj_is_str(next)) {
                         goto fail;
                     }
+                    stack_key = next;
+                    state = JSON_STATE_OBJECT_COLON;
                 } else {
                     mp_obj_dict_store(stack_top, stack_key, next);
                     stack_key = MP_OBJ_NULL;
+                    state = JSON_STATE_AFTER_VALUE;
                 }
             }
             if (enter) {
@@ -334,6 +412,7 @@ static mp_obj_t mod_json_load(mp_obj_t stream_obj) {
                 }
                 stack_top = next;
                 stack_top_type = mp_obj_get_type(stack_top);
+                state = (stack_top_type == &mp_type_list) ? JSON_STATE_ARRAY_START : JSON_STATE_OBJECT_START;
             }
         }
     }
