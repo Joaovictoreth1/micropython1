@@ -181,6 +181,11 @@ static mp_obj_t list_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
         if (!fast) {
             mp_raise_NotImplementedError(NULL);
         }
+        if (value == self_in || (!mp_obj_is_type(value, &mp_type_tuple) && !mp_obj_is_type(value, &mp_type_list))) {
+            value = mp_obj_list_make_new(&mp_type_list, 1, 0, &value);
+            // Re-compute slice bounds in case iterating value mutated self.
+            mp_seq_get_fast_slice_indexes(self->len, index, &slice);
+        }
         size_t value_len;
         mp_obj_t *value_items;
         mp_obj_get_array(value, &value_len, &value_items);
