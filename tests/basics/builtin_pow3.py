@@ -44,3 +44,42 @@ print(pow(0, 1, None))
 print(pow(1, 0, None))
 print(pow(-2, 3, None))
 print(pow(3, 8, None))
+
+# bool arguments in base, exponent, and modulus positions
+print(pow(True, 1, 1))
+print(pow(1, True, 1))
+print(pow(1, 1, True))
+print(pow(False, True, 5))
+print(pow(True, False, 5))
+print(pow(3, True, 5))
+try:
+    pow(1, 1, False)
+except ValueError:
+    print("ValueError")
+
+
+# int subclass arguments
+class IntSub(int):
+    pass
+
+
+print(pow(IntSub(3), IntSub(4), IntSub(7)))
+
+# negative exponent (modular inverse)
+print(pow(0, -1, 1))
+print(pow(2, -1, 1))
+print(pow(2, -5, -1))
+print(pow(3, -1, 7))
+print(pow(3, -2, 7))
+print(pow(-3, -1, 7))
+print(pow(-3, -2, 7))
+print(pow(3, -1, -7))
+print(pow(3, -2, -7))
+print(pow(-3, -1, -7))
+print(pow(-3, -2, -7))
+
+for args in ((0, -1, 7), (2, -1, 4), (2, -1, -4), (6, -2, 9)):
+    try:
+        pow(*args)
+    except ValueError:
+        print("ValueError")

@@ -1352,51 +1352,118 @@ void mpz_pow_inpl(mpz_t *dest, const mpz_t *lhs, const mpz_t *rhs) {
     mpz_free(n);
 }
 
-/* computes dest = (lhs ** rhs) % mod
-   can have dest, lhs, rhs the same; mod can't be the same as dest
+/* computes dest = lhs**(-1) mod |mod|, returning true if invertible
+   assumes |mod| >= 2
 */
-void mpz_pow3_inpl(mpz_t *dest, const mpz_t *lhs, const mpz_t *rhs, const mpz_t *mod) {
-    if (rhs->neg != 0 || (mod->len == 1 && mod->dig[0] == 1)) {
-        mpz_set_from_int(dest, 0);
-        return;
+static bool mpz_invmod_inpl(mpz_t *dest, const mpz_t *lhs, const mpz_t *mod) {
+    mpz_t m, old_r, r, old_t, t, quo, tmp;
+    mpz_init_zero(&m);
+    mpz_set(&m, mod);
+    m.neg = 0;
+
+    mpz_init_zero(&old_r);
+    mpz_set(&old_r, &m);
+    mpz_init_zero(&r);
+    mpz_init_zero(&quo);
+    mpz_divmod_inpl(&quo, &r, lhs, &m);
+
+    mpz_init_from_int(&old_t, 0);
+    mpz_init_from_int(&t, 1);
+    mpz_init_zero(&tmp);
+
+    while (!mpz_is_zero(&r)) {
+        mpz_divmod_inpl(&quo, &tmp, &old_r, &r);
+        mpz_t swap = old_r;
+        old_r = r;
+        r = tmp;
+        tmp = swap;
+
+        mpz_mul_inpl(&tmp, &quo, &t);
+        mpz_sub_inpl(&old_t, &old_t, &tmp);
+        swap = old_t;
+        old_t = t;
+        t = swap;
     }
 
-    mpz_set_from_int(dest, 1);
+    bool invertible = (old_r.len == 1 && old_r.dig[0] == 1 && old_r.neg == 0);
+    if (invertible) {
+        if (old_t.neg) {
+            mpz_add_inpl(&old_t, &old_t, &m);
+        }
+        mpz_set(dest, &old_t);
+    }
+
+    mpz_deinit(&tmp);
+    mpz_deinit(&t);
+    mpz_deinit(&old_t);
+    mpz_deinit(&quo);
+    mpz_deinit(&r);
+    mpz_deinit(&old_r);
+    mpz_deinit(&m);
+    return invertible;
+}
+
+/* computes dest = (lhs ** rhs) % mod
+   can have dest, lhs, rhs the same; mod can't be the same as dest
+   returns false if rhs < 0 and lhs is not invertible modulo mod
+*/
+bool mpz_pow3_inpl(mpz_t *dest, const mpz_t *lhs, const mpz_t *rhs, const mpz_t *mod) {
+    if (mod->len == 1 && mod->dig[0] == 1) {
+        mpz_set_from_int(dest, 0);
+        return true;
+    }
 
     if (rhs->len == 0) {
+        mpz_set_from_int(dest, 1);
         // Python style modulo: 1 % mod is 1 + mod, as abs(mod) >= 2 here
         if (mod->neg) {
             mpz_add_inpl(dest, dest, mod);
         }
-        return;
+        return true;
     }
 
-    if (lhs->len == 0) {
-        mpz_set_from_int(dest, 0);
-        return;
-    }
-
-    mpz_t *x = mpz_clone(lhs);
+    mpz_t x;
+    mpz_init_zero(&x);
     mpz_t *n = mpz_clone(rhs);
+    if (rhs->neg != 0) {
+        if (!mpz_invmod_inpl(&x, lhs, mod)) {
+            mpz_deinit(&x);
+            mpz_free(n);
+            return false;
+        }
+        n->neg = 0;
+    } else {
+        if (lhs->len == 0) {
+            mpz_deinit(&x);
+            mpz_free(n);
+            mpz_set_from_int(dest, 0);
+            return true;
+        }
+        mpz_set(&x, lhs);
+    }
+
+    mpz_set_from_int(dest, 1);
+
     mpz_t quo;
     mpz_init_zero(&quo);
 
     while (n->len > 0) {
         if ((n->dig[0] & 1) != 0) {
-            mpz_mul_inpl(dest, dest, x);
+            mpz_mul_inpl(dest, dest, &x);
             mpz_divmod_inpl(&quo, dest, dest, mod);
         }
         n->len = mpn_shr(n->dig, n->dig, n->len, 1);
         if (n->len == 0) {
             break;
         }
-        mpz_mul_inpl(x, x, x);
-        mpz_divmod_inpl(&quo, x, x, mod);
+        mpz_mul_inpl(&x, &x, &x);
+        mpz_divmod_inpl(&quo, &x, &x, mod);
     }
 
     mpz_deinit(&quo);
-    mpz_free(x);
+    mpz_deinit(&x);
     mpz_free(n);
+    return true;
 }
 
 #if 0
