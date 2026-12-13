@@ -342,7 +342,7 @@ static mp_obj_t mp_obj_int_pow3_arg(mp_obj_t arg) {
         return MP_OBJ_NEW_SMALL_INT(arg == mp_const_true);
     }
     mp_obj_t native = mp_obj_cast_to_native_base(arg, MP_OBJ_FROM_PTR(&mp_type_int));
-    if (native == MP_OBJ_NULL) {
+    if (native == MP_OBJ_NULL || !mp_obj_is_int(native)) {
         mp_raise_TypeError(MP_ERROR_TEXT("pow() with 3 arguments requires integers"));
     }
     return native;
